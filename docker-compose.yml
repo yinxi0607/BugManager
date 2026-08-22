@@ -1,0 +1,53 @@
+services:
+  postgres:
+    image: postgres:17
+    container_name: bugmanager-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_NAME:-bugtracker}
+      POSTGRES_USER: ${DB_USER:-bugtracker}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-change_me}
+      TZ: Asia/Shanghai
+    volumes:
+      - ./data/postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-bugtracker} -d ${DB_NAME:-bugtracker}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    # 不暴露端口,只能内部访问
+
+  server:
+    build: ./backend
+    container_name: bugmanager-server
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      APP_PORT: 8080
+      APP_ENV: release
+      DB_DRIVER: postgres
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: ${DB_NAME:-bugtracker}
+      DB_USER: ${DB_USER:-bugtracker}
+      DB_PASSWORD: ${DB_PASSWORD:-change_me}
+      JWT_SECRET: ${JWT_SECRET:-change_me}
+      UPLOAD_PATH: /data/uploads
+      MAX_UPLOAD_SIZE: ${MAX_UPLOAD_SIZE:-20971520}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin123}
+      TZ: Asia/Shanghai
+    volumes:
+      - ./data/uploads:/data/uploads
+    # 不直接对外暴露,由 web 代理
+
+  web:
+    build: ./frontend
+    container_name: bugmanager-web
+    restart: unless-stopped
+    depends_on:
+      - server
+    ports:
+      - "${WEB_PORT:-38661}:80"

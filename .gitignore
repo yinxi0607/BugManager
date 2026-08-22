@@ -1,0 +1,17 @@
+# 数据与敏感信息
+data/
+.env
+*.db
+
+# 依赖与构建产物
+node_modules/
+frontend/dist/
+backend/server
+
+# IDE
+.idea/
+.vscode/
+*.iml
+
+# 日志
+*.log
