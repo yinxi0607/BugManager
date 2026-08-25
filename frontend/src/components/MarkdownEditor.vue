@@ -34,7 +34,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { computed, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Loading } from '@element-plus/icons-vue'
 import type { UploadFile } from 'element-plus'
@@ -43,32 +43,28 @@ import { attachmentApi, attachmentUrl } from '../api'
 const props = withDefaults(defineProps<{ modelValue: string; rows?: number; bugId?: number }>(), { rows: 8 })
 const emit = defineEmits<{ (e: 'update:modelValue', v: string): void }>()
 
-const model = ref(props.modelValue)
+// 双向绑定代理:无论手动打字还是工具栏插入,任何修改都同步给父组件。
+// 之前用本地 ref 副本,手动输入只改本地、不 emit,导致父组件 form.description 始终为空,
+// 新建 Bug 提交后描述丢失。
+const model = computed<string>({
+  get: () => props.modelValue,
+  set: (v: string) => emit('update:modelValue', v),
+})
 const textareaRef = ref()
 const uploading = ref(false)
-
-// 外部赋值时同步(如"使用描述模板"按钮)
-watch(() => props.modelValue, (v) => {
-  if (v !== model.value) model.value = v
-})
-
-function setModel(v: string) {
-  model.value = v
-  emit('update:modelValue', v)
-}
 
 // 在光标处插入文本
 function insertText(before: string, after: string, placeholder: string) {
   const el = textareaRef.value?.textarea as HTMLTextAreaElement | undefined
   if (!el) {
-    setModel(model.value + before + placeholder + after)
+    model.value = model.value + before + placeholder + after
     return
   }
   const start = el.selectionStart
   const end = el.selectionEnd
   const selected = model.value.slice(start, end) || placeholder
   const newText = model.value.slice(0, start) + before + selected + after + model.value.slice(end)
-  setModel(newText)
+  model.value = newText
   requestAnimationFrame(() => {
     el.focus()
     el.selectionStart = el.selectionEnd = start + before.length + selected.length
@@ -78,14 +74,14 @@ function insertText(before: string, after: string, placeholder: string) {
 function insertLine(text: string) {
   const el = textareaRef.value?.textarea as HTMLTextAreaElement | undefined
   if (!el) {
-    setModel(model.value + '\n' + text)
+    model.value = model.value + '\n' + text
     return
   }
   const start = el.selectionStart
   // 找到当前行的行首
   const lineStart = model.value.lastIndexOf('\n', start - 1) + 1
   const newText = model.value.slice(0, lineStart) + text + '\n' + model.value.slice(lineStart)
-  setModel(newText)
+  model.value = newText
   requestAnimationFrame(() => el.focus())
 }
 
