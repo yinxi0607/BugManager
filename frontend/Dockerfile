@@ -1,5 +1,5 @@
 # ---- 构建阶段 ----
-FROM node:20-alpine AS builder
+FROM docker.1ms.run/library/node:20-alpine AS builder
 WORKDIR /app
 ENV NODE_OPTIONS=--max_old_space_size=4096
 COPY package.json package-lock.json* ./
