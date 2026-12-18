@@ -26,6 +26,7 @@
 - **操作历史**:创建/修改字段/状态流转/评论/附件 全部留痕
 - **站内通知**:指派、评论、状态变更通知,铃铛提醒 + 全部已读
 - **Dashboard**:待处理/处理中/已解决/今日新增 + 最近更新 + 我的 Bug
+- **开放 API**:AK/SK 签名认证(HMAC-SHA256 + 时间戳防重放),可编程提交/修改 Bug、添加评论
 
 ## 技术栈
 
@@ -267,6 +268,65 @@ cat backup.sql | docker exec -i bugmanager-postgres psql -U bugtracker bugtracke
 4. 用户 A 收到站内通知 → 打开 Bug 查看操作历史 → 验证后「已关闭」
 5. 列表可按状态/负责人/严重程度过滤,搜索 `OPS-1` 直接定位
 
+## 开放 API(AK/SK)
+
+> 📖 **完整使用文档（签名算法、调用示例、错误排查、部署说明）见 [docs/API.md](docs/API.md)**
+
+登录后进入 **「个人设置 → API 密钥」** 创建 AK/SK,即可通过带签名的 HTTP 请求操作 Bug(增删改查、修改状态、添加评论、上传附件等)。密钥调用以其属主用户身份执行,数据权限与网页登录完全一致;禁用账户或禁用密钥立即失效。
+
+### 请求头
+
+| 请求头 | 说明 |
+|---|---|
+| `X-Access-Key` | Access Key |
+| `X-Timestamp` | Unix 秒级时间戳,与服务端偏差不超过 5 分钟(防重放) |
+| `X-Sign` | 签名,HMAC-SHA256 的小写十六进制 |
+
+### 签名算法
+
+```text
+canonical = AK + "\n" + timestamp + "\n" + METHOD(大写) + "\n" + 请求URI(含查询串) + "\n" + sha256hex(原始请求体)
+X-Sign    = hex(HMAC-SHA256(SK, canonical))
+```
+
+- GET/DELETE 等无 body 请求,对空字符串取 sha256
+- URI 与实际请求完全一致,包含查询串,如 `/api/v1/bugs?page=1&status=OPEN`
+
+### Python 调用示例
+
+```python
+import hashlib, hmac, json, time, requests
+
+AK, SK, BASE = "你的AK", "你的SK", "http://localhost:8080"
+
+def signed(method, uri, body=None):
+    ts = str(int(time.time()))
+    raw = b"" if body is None else json.dumps(body).encode()
+    canonical = "\n".join([AK, ts, method, uri, hashlib.sha256(raw).hexdigest()])
+    sign = hmac.new(SK.encode(), canonical.encode(), hashlib.sha256).hexdigest()
+    headers = {"X-Access-Key": AK, "X-Timestamp": ts, "X-Sign": sign}
+    r = requests.request(method, BASE + uri, headers=headers, json=body)
+    return r.json()
+
+signed("GET",  "/api/v1/bugs?page=1")                                  # Bug 列表
+signed("POST", "/api/v1/bugs", {                                       # 提交 Bug
+    "project_id": 1, "title": "接口提交的 Bug", "severity": "MAJOR"})
+signed("PUT",  "/api/v1/bugs/1", {"status": "RESOLVED"})               # 修改状态
+signed("POST", "/api/v1/bugs/1/comments", {"content": "已修复"})        # 添加评论
+```
+
+### 密钥管理接口
+
+```text
+GET    /api/v1/apikeys              # 我的密钥列表(不含 SK)
+POST   /api/v1/apikeys              # 创建密钥 {name},SK 仅返回这一次
+PUT    /api/v1/apikeys/:id/status   # 启用/禁用 {status: active|disabled}
+DELETE /api/v1/apikeys/:id          # 删除密钥
+```
+
+- 每个用户最多 10 个密钥;SK 仅在创建成功时展示一次,请立即保存
+- 管理接口走网页登录的 JWT 认证;业务接口 JWT 与 AK/SK 双轨兼容,互不影响
+
 ## 安全说明
 
 - 密码 bcrypt 存储,数据库错误不透出给前端
@@ -274,6 +334,7 @@ cat backup.sql | docker exec -i bugmanager-postgres psql -U bugtracker bugtracke
 - 上传文件:大小限制、文件名清洗、按日期目录隔离、下载路径穿越防护
 - API 全部经过认证中间件,管理接口有 AdminOnly 校验
 - 普通用户只能访问自己所在项目的 Bug
+- API 密钥:HMAC-SHA256 签名 + 5 分钟时间戳防重放,SK 仅创建时一次性展示
 
 ## License
 
@@ -303,6 +364,7 @@ This is a Bug Tracker, not a project management platform. No requirement managem
 - **Activity history**: Creation, field changes, status transitions, comments, attachments — all tracked
 - **Notifications**: In-app notifications for assignments, comments, and status changes, with bell badge + mark all as read
 - **Dashboard**: Open / In Progress / Resolved / Today's new + Recently updated + My bugs
+- **Open API**: AK/SK signature auth (HMAC-SHA256 + anti-replay timestamp) to create/update bugs and post comments programmatically
 
 ## Tech Stack
 
@@ -544,6 +606,65 @@ cat backup.sql | docker exec -i bugmanager-postgres psql -U bugtracker bugtracke
 4. User A receives an in-app notification → opens the bug and reviews the history → verifies and closes it
 5. The list can be filtered by status / assignee / severity; searching `OPS-1` finds the bug directly
 
+## Open API (AK/SK)
+
+> 📖 **Full usage guide (signature algorithm, examples, troubleshooting, deployment) in [docs/API.md](docs/API.md)**
+
+After logging in, create an AK/SK pair under **"Settings → API Keys"**, then call the Bug APIs (CRUD, status changes, comments, attachments, etc.) with signed HTTP requests. A key acts as its owner, so data permissions are identical to the web session; disabling the account or the key takes effect immediately.
+
+### Request Headers
+
+| Header | Description |
+|---|---|
+| `X-Access-Key` | Access Key |
+| `X-Timestamp` | Unix seconds; must be within 5 minutes of server time (anti-replay) |
+| `X-Sign` | Signature: lowercase hex of HMAC-SHA256 |
+
+### Signature Algorithm
+
+```text
+canonical = AK + "\n" + timestamp + "\n" + METHOD(uppercase) + "\n" + requestURI(including query) + "\n" + sha256hex(raw body)
+X-Sign    = hex(HMAC-SHA256(SK, canonical))
+```
+
+- For body-less requests (GET/DELETE), hash the empty string with sha256
+- The URI must match the actual request exactly, including the query string, e.g. `/api/v1/bugs?page=1&status=OPEN`
+
+### Python Example
+
+```python
+import hashlib, hmac, json, time, requests
+
+AK, SK, BASE = "your-ak", "your-sk", "http://localhost:8080"
+
+def signed(method, uri, body=None):
+    ts = str(int(time.time()))
+    raw = b"" if body is None else json.dumps(body).encode()
+    canonical = "\n".join([AK, ts, method, uri, hashlib.sha256(raw).hexdigest()])
+    sign = hmac.new(SK.encode(), canonical.encode(), hashlib.sha256).hexdigest()
+    headers = {"X-Access-Key": AK, "X-Timestamp": ts, "X-Sign": sign}
+    r = requests.request(method, BASE + uri, headers=headers, json=body)
+    return r.json()
+
+signed("GET",  "/api/v1/bugs?page=1")                                  # List bugs
+signed("POST", "/api/v1/bugs", {                                       # Create a bug
+    "project_id": 1, "title": "Bug via API", "severity": "MAJOR"})
+signed("PUT",  "/api/v1/bugs/1", {"status": "RESOLVED"})               # Change status
+signed("POST", "/api/v1/bugs/1/comments", {"content": "Fixed"})        # Add a comment
+```
+
+### Key Management Endpoints
+
+```text
+GET    /api/v1/apikeys              # List my keys (SK never returned)
+POST   /api/v1/apikeys              # Create key {name}; SK is shown only once
+PUT    /api/v1/apikeys/:id/status   # Enable/disable {status: active|disabled}
+DELETE /api/v1/apikeys/:id          # Delete key
+```
+
+- Up to 10 keys per user; the SK is displayed once at creation — save it immediately
+- Key management uses the web JWT session; business endpoints accept both JWT and AK/SK independently
+
 ## Security Notes
 
 - Passwords stored with bcrypt; database errors are never exposed to the frontend
@@ -551,6 +672,7 @@ cat backup.sql | docker exec -i bugmanager-postgres psql -U bugtracker bugtracke
 - File uploads: size limits, filename sanitization, date-based directory isolation, path traversal protection on download
 - All APIs go through the auth middleware; admin endpoints have AdminOnly guards
 - Regular users can only access bugs in projects they belong to
+- API keys: HMAC-SHA256 signature + 5-minute anti-replay window; the SK is shown only once at creation
 
 ## License
 

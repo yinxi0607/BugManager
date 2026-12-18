@@ -122,6 +122,22 @@ type BugHistory struct {
 
 func (BugHistory) TableName() string { return "bug_histories" }
 
+// ---------- API 密钥(AK/SK) ----------
+
+type ApiKey struct {
+	BaseModel
+	UserID     int64      `gorm:"index;not null" json:"user_id"`
+	AccessKey  string     `gorm:"size:32;uniqueIndex;not null" json:"access_key"`
+	SecretKey  string     `gorm:"size:128;not null" json:"-"` // 仅创建时一次性返回
+	Name       string     `gorm:"size:64" json:"name"`
+	Status     string     `gorm:"size:16;default:active;not null" json:"status"` // active | disabled
+	LastUsedAt *time.Time `json:"last_used_at"`
+
+	User *User `gorm:"foreignKey:UserID" json:"user,omitempty"`
+}
+
+func (ApiKey) TableName() string { return "api_keys" }
+
 // ---------- 通知 ----------
 
 type Notification struct {

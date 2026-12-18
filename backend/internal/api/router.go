@@ -70,6 +70,15 @@ func RegisterRoutes(r *gin.Engine, cfg *config.Config, h *Handler, db *gorm.DB) 
 			auth.GET("/notifications/unread_count", h.Collab.UnreadCount)
 			auth.PUT("/notifications/:id/read", h.Collab.MarkRead)
 			auth.PUT("/notifications/read-all", h.Collab.MarkAllRead)
+
+			// API 密钥(AK/SK)管理:仅网页登录可操作
+			keys := auth.Group("", middleware.JWTOnly())
+			{
+				keys.GET("/apikeys", h.ApiKey.List)
+				keys.POST("/apikeys", h.ApiKey.Create)
+				keys.PUT("/apikeys/:id/status", h.ApiKey.SetStatus)
+				keys.DELETE("/apikeys/:id", h.ApiKey.Delete)
+			}
 		}
 	}
 }

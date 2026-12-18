@@ -40,15 +40,17 @@ func main() {
 	attachRepo := &repository.AttachmentRepo{DB: db}
 	histRepo := &repository.HistoryRepo{DB: db}
 	notifRepo := &repository.NotificationRepo{DB: db}
+	apiKeyRepo := &repository.ApiKeyRepo{DB: db}
 
 	userSvc := service.NewUserService(cfg, userRepo)
 	projectSvc := service.NewProjectService(projectRepo, userRepo)
 	bugSvc := service.NewBugService(bugRepo, projectRepo, userRepo, histRepo, notifRepo, attachRepo, cfg.UploadPath)
 	collabSvc := service.NewCollabService(cfg, bugRepo, commentRepo, attachRepo, histRepo, notifRepo)
+	apiKeySvc := service.NewApiKeyService(apiKeyRepo)
 
 	userSvc.InitAdmin()
 
-	handler := api.NewHandler(userSvc, projectSvc, bugSvc, collabSvc)
+	handler := api.NewHandler(userSvc, projectSvc, bugSvc, collabSvc, apiKeySvc)
 
 	r := gin.New()
 	r.Use(gin.Recovery())

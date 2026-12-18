@@ -21,6 +21,8 @@ type BugFilter struct {
 	AssigneeID int64
 	CreatorID  int64
 	Keyword    string
+	Sort       string // bug_no | created_at | updated_at,默认 bug_no
+	Order      string // asc | desc,默认 asc
 	Page       int
 	PageSize   int
 }
@@ -62,6 +64,32 @@ func (r *BugRepo) buildQuery(f BugFilter) *gorm.DB {
 	return q
 }
 
+// bugNoSeqExpr 返回 bug_no 数字后序号的表达式(兼容 SQLite / Postgres),
+// 用于按编号数值排序,避免 KEY-10 < KEY-9 的字符串排序问题
+func (r *BugRepo) bugNoSeqExpr() string {
+	if r.DB.Dialector.Name() == "postgres" {
+		return "CAST(SPLIT_PART(bugs.bug_no, '-', 2) AS INTEGER)"
+	}
+	return "CAST(SUBSTR(bugs.bug_no, INSTR(bugs.bug_no, '-') + 1) AS INTEGER)"
+}
+
+// orderClause 列表排序子句(默认:编号降序)
+func (r *BugRepo) orderClause(f BugFilter) string {
+	order := strings.ToLower(f.Order)
+	if order != "asc" && order != "desc" {
+		order = "desc"
+	}
+	switch f.Sort {
+	case "created_at":
+		return "bugs.created_at " + order + ", bugs.id " + order
+	case "updated_at":
+		return "bugs.updated_at " + order + ", bugs.id " + order
+	default:
+		// 按编号:同项目聚在一起,组内按编号数字序
+		return "bugs.project_id " + order + ", " + r.bugNoSeqExpr() + " " + order
+	}
+}
+
 func (r *BugRepo) List(f BugFilter) ([]model.Bug, int64, error) {
 	var bugs []model.Bug
 	var total int64
@@ -75,7 +103,7 @@ func (r *BugRepo) List(f BugFilter) ([]model.Bug, int64, error) {
 		Preload("Project").
 		Preload("Creator").
 		Preload("Assignee").
-		Order("bugs.updated_at DESC").
+		Order(r.orderClause(f)).
 		Offset((f.Page - 1) * f.PageSize).
 		Limit(f.PageSize).
 		Find(&bugs).Error
@@ -222,7 +250,8 @@ func (r *BugRepo) CountToday(projectIDs []int64) (int64, error) {
 	return n, err
 }
 
-func (r *BugRepo) RecentUpdated(projectIDs []int64, limit int) ([]model.Bug, error) {
+// LatestBugs 最新 Bug(按编号降序),用于 Dashboard
+func (r *BugRepo) LatestBugs(projectIDs []int64, limit int) ([]model.Bug, error) {
 	var bugs []model.Bug
 	q := r.DB.Model(&model.Bug{}).
 		Preload("Project").
@@ -231,7 +260,7 @@ func (r *BugRepo) RecentUpdated(projectIDs []int64, limit int) ([]model.Bug, err
 	if projectIDs != nil {
 		q = q.Where("project_id IN ?", projectIDs)
 	}
-	err := q.Order("updated_at DESC").Limit(limit).Find(&bugs).Error
+	err := q.Order(r.orderClause(BugFilter{})).Limit(limit).Find(&bugs).Error
 	return bugs, err
 }
 
@@ -247,6 +276,6 @@ func (r *BugRepo) MyBugs(userID int64, projectIDs []int64, limit int) ([]model.B
 	if projectIDs != nil {
 		q = q.Where("project_id IN ?", projectIDs)
 	}
-	err := q.Order("updated_at DESC").Limit(limit).Find(&bugs).Error
+	err := q.Order(r.orderClause(BugFilter{})).Limit(limit).Find(&bugs).Error
 	return bugs, err
 }

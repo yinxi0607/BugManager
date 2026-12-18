@@ -14,9 +14,10 @@
       <el-select v-model="filters.project_id" placeholder="项目" clearable style="width: 140px" @change="reloadWithReset">
         <el-option v-for="p in appStore.projects" :key="p.id" :label="p.key + ' ' + p.name" :value="p.id" />
       </el-select>
-      <el-select v-model="filters.status" placeholder="状态" clearable style="width: 110px" @change="reloadWithReset">
+      <el-select v-model="filters.status" placeholder="状态" clearable style="width: 110px" :disabled="filters.unresolved" @change="onStatusChange">
         <el-option v-for="o in BUG_STATUS_OPTIONS" :key="o.value" :label="o.label" :value="o.value" />
       </el-select>
+      <el-checkbox v-model="filters.unresolved" class="unresolved-check" @change="onUnresolvedChange">只看未解决</el-checkbox>
       <el-select v-model="filters.severity" placeholder="严重程度" clearable style="width: 110px" @change="reloadWithReset">
         <el-option v-for="o in BUG_SEVERITY_OPTIONS" :key="o.value" :label="o.label" :value="o.value" />
       </el-select>
@@ -28,6 +29,15 @@
       </el-select>
       <el-select v-model="filters.assignee_id" placeholder="负责人" clearable filterable style="width: 120px" @change="reloadWithReset">
         <el-option v-for="u in memberOptions" :key="u.id" :label="u.nickname || u.username" :value="u.id" />
+      </el-select>
+      <el-select v-model="filters.sort" placeholder="排序" style="width: 110px" @change="reloadWithReset">
+        <el-option label="编号" value="bug_no" />
+        <el-option label="创建时间" value="created_at" />
+        <el-option label="更新时间" value="updated_at" />
+      </el-select>
+      <el-select v-model="filters.order" style="width: 86px" @change="reloadWithReset">
+        <el-option label="升序" value="asc" />
+        <el-option label="降序" value="desc" />
       </el-select>
       <el-button link @click="resetFilters">重置</el-button>
     </div>
@@ -138,6 +148,9 @@ const filters = reactive({
   bug_type: '',
   assignee_id: undefined as number | undefined,
   creator_id: undefined as number | undefined,
+  unresolved: false,
+  sort: 'bug_no' as 'bug_no' | 'created_at' | 'updated_at',
+  order: 'desc' as 'asc' | 'desc',
 })
 
 // 从 URL query 初始化(侧边栏快捷视图)
@@ -147,6 +160,9 @@ function syncFromQuery() {
   filters.project_id = route.query.project_id ? Number(route.query.project_id) : undefined
   filters.assignee_id = route.query.assignee_id ? Number(route.query.assignee_id) : undefined
   filters.creator_id = route.query.creator_id ? Number(route.query.creator_id) : undefined
+  filters.unresolved = route.query.unresolved === 'true'
+  filters.sort = (route.query.sort as typeof filters.sort) || 'bug_no'
+  filters.order = (route.query.order as typeof filters.order) || 'desc'
 }
 
 async function load() {
@@ -156,7 +172,7 @@ async function load() {
       page: page.value, page_size: pageSize, ...filters,
     }
     Object.keys(params).forEach((k) => {
-      if (params[k] === '' || params[k] === undefined || params[k] === null) delete params[k]
+      if (params[k] === '' || params[k] === undefined || params[k] === null || params[k] === false) delete params[k]
     })
     const data = await bugApi.list(params as never)
     bugs.value = data.items || []
@@ -175,9 +191,22 @@ function resetFilters() {
   filters.bug_type = ''
   filters.assignee_id = undefined
   filters.creator_id = undefined
+  filters.unresolved = false
+  filters.sort = 'bug_no'
+  filters.order = 'desc'
   page.value = 1
   router.replace({ path: '/bugs' })
   load()
+}
+
+// 只看未解决 与 状态筛选 互斥
+function onUnresolvedChange(v: boolean | string | number) {
+  if (v) filters.status = ''
+  reloadWithReset()
+}
+function onStatusChange() {
+  if (filters.status) filters.unresolved = false
+  reloadWithReset()
 }
 
 // 筛选条件变化 → 回到第一页再查询
@@ -238,6 +267,7 @@ onMounted(() => {
 .filter-bar {
   display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; align-items: center;
 }
+.unresolved-check { margin-right: 4px; height: auto; }
 
 /* 卡片式表格 */
 .table-card {

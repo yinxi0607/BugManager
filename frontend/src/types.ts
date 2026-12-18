@@ -118,11 +118,31 @@ export interface Page<T> {
   page_size: number
 }
 
+export interface ApiKey {
+  id: number
+  user_id: number
+  access_key: string
+  name: string
+  status: 'active' | 'disabled'
+  last_used_at: string | null
+  created_at: string
+  updated_at: string
+}
+
+// 创建成功时的一次性完整密钥(SK 之后不再展示)
+export interface ApiKeySecret {
+  id: number
+  access_key: string
+  secret_key: string
+  name: string
+  status: 'active' | 'disabled'
+}
+
 export interface DashboardData {
   open_count: number
   progress_count: number
   resolved_count: number
   today_count: number
-  recent: Bug[]
+  latest: Bug[]
   mine: Bug[]
 }

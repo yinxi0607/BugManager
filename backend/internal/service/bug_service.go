@@ -408,16 +408,19 @@ func displayName(u *model.User) string {
 
 // ListQuery 列表查询参数
 type ListQuery struct {
-	ProjectID int64
-	Status    string
-	Severity  string
-	Priority  string
-	BugType   string
-	Assignee  int64
-	Creator   int64
-	Keyword   string
-	Page      int
-	PageSize  int
+	ProjectID  int64
+	Status     string
+	Severity   string
+	Priority   string
+	BugType    string
+	Assignee   int64
+	Creator    int64
+	Keyword    string
+	Unresolved bool   // 只看未解决(待处理/处理中/重新打开),覆盖 Status
+	Sort       string // bug_no | created_at | updated_at
+	Order      string // asc | desc
+	Page       int
+	PageSize   int
 }
 
 func (s *BugService) List(operator *OperatorInfo, q ListQuery) ([]model.Bug, int64, int, error) {
@@ -448,6 +451,11 @@ func (s *BugService) List(operator *OperatorInfo, q ListQuery) ([]model.Bug, int
 			statuses = append(statuses, s)
 		}
 	}
+	// 只看未解决:覆盖状态筛选
+	if q.Unresolved {
+		statuses = []string{"OPEN", "IN_PROGRESS", "REOPENED"}
+		q.Status = ""
+	}
 	f := repository.BugFilter{
 		Statuses:   statuses,
 		ProjectIDs: visibleIDs,
@@ -459,6 +467,8 @@ func (s *BugService) List(operator *OperatorInfo, q ListQuery) ([]model.Bug, int
 		AssigneeID: q.Assignee,
 		CreatorID:  q.Creator,
 		Keyword:    strings.TrimSpace(q.Keyword),
+		Sort:       q.Sort,
+		Order:      q.Order,
 		Page:       q.Page,
 		PageSize:   q.PageSize,
 	}
@@ -519,7 +529,7 @@ type DashboardData struct {
 	ProgressCount int64       `json:"progress_count"`
 	ResolvedCount int64       `json:"resolved_count"`
 	TodayCount    int64       `json:"today_count"`
-	Recent        []model.Bug `json:"recent"`
+	Latest        []model.Bug `json:"latest"`
 	Mine          []model.Bug `json:"mine"`
 }
 
@@ -529,7 +539,7 @@ func (s *BugService) Dashboard(operator *OperatorInfo) (*DashboardData, error) {
 		return nil, errs.ErrInternal
 	}
 	if visibleIDs != nil && len(visibleIDs) == 0 {
-		return &DashboardData{Recent: []model.Bug{}, Mine: []model.Bug{}}, nil
+		return &DashboardData{Latest: []model.Bug{}, Mine: []model.Bug{}}, nil
 	}
 	counts, err := s.bugRepo.CountByStatus(visibleIDs)
 	if err != nil {
@@ -549,7 +559,7 @@ func (s *BugService) Dashboard(operator *OperatorInfo) (*DashboardData, error) {
 	if d.TodayCount, err = s.bugRepo.CountToday(visibleIDs); err != nil {
 		return nil, errs.ErrInternal
 	}
-	if d.Recent, err = s.bugRepo.RecentUpdated(visibleIDs, 10); err != nil {
+	if d.Latest, err = s.bugRepo.LatestBugs(visibleIDs, 10); err != nil {
 		return nil, errs.ErrInternal
 	}
 	if d.Mine, err = s.bugRepo.MyBugs(operator.UserID, visibleIDs, 10); err != nil {

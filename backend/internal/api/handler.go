@@ -15,6 +15,7 @@ type Handler struct {
 	Project *ProjectHandler
 	Bug     *BugHandler
 	Collab  *CollabHandler
+	ApiKey  *ApiKeyHandler
 }
 
 func NewHandler(
@@ -22,12 +23,14 @@ func NewHandler(
 	projectSvc *service.ProjectService,
 	bugSvc *service.BugService,
 	collabSvc *service.CollabService,
+	apiKeySvc *service.ApiKeyService,
 ) *Handler {
 	return &Handler{
 		User:    &UserHandler{svc: userSvc},
 		Project: &ProjectHandler{svc: projectSvc},
 		Bug:     &BugHandler{svc: bugSvc},
 		Collab:  &CollabHandler{svc: collabSvc},
+		ApiKey:  &ApiKeyHandler{svc: apiKeySvc},
 	}
 }
 

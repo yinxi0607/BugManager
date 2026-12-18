@@ -2,6 +2,7 @@ import request from './request'
 import type {
   User, UserOption, Project, ProjectMember, Bug, Comment, Attachment, BugHistory,
   Notification, Page, DashboardData, BugStatus, BugSeverity, BugPriority,
+  ApiKey, ApiKeySecret,
 } from '../types'
 
 // ---------- 认证 ----------
@@ -51,6 +52,9 @@ export interface BugListParams {
   assignee_id?: number | ''
   creator_id?: number | ''
   keyword?: string
+  unresolved?: boolean
+  sort?: 'bug_no' | 'created_at' | 'updated_at'
+  order?: 'asc' | 'desc'
   page?: number
   page_size?: number
 }
@@ -112,4 +116,13 @@ export const notificationApi = {
   unreadCount: () => request.get<{ unread_count: number }>('/notifications/unread_count'),
   markRead: (id: number) => request.put(`/notifications/${id}/read`),
   markAllRead: () => request.put('/notifications/read-all'),
+}
+
+// ---------- API 密钥(AK/SK) ----------
+export const apiKeyApi = {
+  list: () => request.get<ApiKey[]>('/apikeys'),
+  create: (name: string) => request.post<ApiKeySecret>('/apikeys', { name }),
+  setStatus: (id: number, status: 'active' | 'disabled') =>
+    request.put<ApiKey>(`/apikeys/${id}/status`, { status }),
+  remove: (id: number) => request.delete(`/apikeys/${id}`),
 }

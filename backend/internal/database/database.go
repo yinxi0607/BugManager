@@ -60,6 +60,7 @@ func Migrate(db *gorm.DB) error {
 		&model.Attachment{},
 		&model.BugHistory{},
 		&model.Notification{},
+		&model.ApiKey{},
 	); err != nil {
 		return fmt.Errorf("数据库迁移失败: %w", err)
 	}

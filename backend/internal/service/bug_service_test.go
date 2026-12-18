@@ -7,6 +7,7 @@ import (
 	"bugmanager/internal/errs"
 	"bugmanager/internal/model"
 	"bugmanager/internal/repository"
+	"strconv"
 
 	"github.com/glebarez/sqlite"
 	"gorm.io/gorm"
@@ -378,3 +379,98 @@ func TestUpdateStatusWithFieldsCombo(t *testing.T) {
 }
 
 func strPtr(s string) *string { return &s }
+
+// 测试:列表按编号排序(数字序,而非字符串序)+ 只看未解决筛选
+func TestListSortByBugNoAndUnresolvedFilter(t *testing.T) {
+	bugSvc, _, userSvc, projectSvc := setupTestDB(t)
+	p, err := projectSvc.Create(admin, CreateProjectInput{Name: "排序项目", Key: "sort"})
+	if err != nil {
+		t.Fatalf("创建项目失败: %v", err)
+	}
+	// 创建 12 个 Bug,使编号出现两位数(验证 KEY-2 不排在 KEY-10 之后)
+	for i := 0; i < 12; i++ {
+		if _, err := bugSvc.Create(admin, CreateBugInput{ProjectID: p.ID, Title: "bug", Severity: "MINOR"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_ = userSvc
+
+	// 默认按编号降序(最新的编号在前)
+	bugs, total, _, err := bugSvc.List(admin, ListQuery{PageSize: 20})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if total != 12 {
+		t.Fatalf("期望 12 条,实际 %d", total)
+	}
+	for i, b := range bugs {
+		if want := "SORT-" + strconv.Itoa(12-i); b.BugNo != want {
+			t.Fatalf("降序第 %d 位期望 %s,实际 %s", i, want, b.BugNo)
+		}
+	}
+
+	// 编号升序
+	bugs, _, _, err = bugSvc.List(admin, ListQuery{Sort: "bug_no", Order: "asc", PageSize: 20})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bugs[0].BugNo != "SORT-1" || bugs[11].BugNo != "SORT-12" {
+		t.Fatalf("升序错误: 首=%s 尾=%s", bugs[0].BugNo, bugs[11].BugNo)
+	}
+
+	// 只看未解决
+	st := "RESOLVED"
+	if _, err := bugSvc.Update(admin, bugs[0].ID, UpdateBugInput{Status: &st}); err != nil {
+		t.Fatal(err)
+	}
+	unresolved, total, _, err := bugSvc.List(admin, ListQuery{Unresolved: true, PageSize: 20})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if total != 11 {
+		t.Fatalf("未解决应 11 条,实际 %d", total)
+	}
+	for _, b := range unresolved {
+		if b.Status == "RESOLVED" || b.Status == "CLOSED" {
+			t.Fatalf("未解决筛选泄露 %s(%s)", b.BugNo, b.Status)
+		}
+	}
+}
+
+// 测试:Dashboard 最新 Bug / 我的 Bug 同样按编号降序
+func TestDashboardListsSortedByBugNoDesc(t *testing.T) {
+	bugSvc, _, userSvc, projectSvc := setupTestDB(t)
+	p, err := projectSvc.Create(admin, CreateProjectInput{Name: "看板项目", Key: "dash"})
+	if err != nil {
+		t.Fatalf("创建项目失败: %v", err)
+	}
+	u := seedUser(t, userSvc, "lisi", "user")
+	if err := projectSvc.AddMember(admin, p.ID, u.ID); err != nil {
+		t.Fatal(err)
+	}
+	op := &OperatorInfo{UserID: u.ID, Username: u.Username, Role: "user"}
+	for i := 0; i < 12; i++ {
+		if _, err := bugSvc.Create(op, CreateBugInput{ProjectID: p.ID, Title: "bug", Severity: "MINOR"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	d, err := bugSvc.Dashboard(admin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(d.Latest) != 10 {
+		t.Fatalf("最新 Bug 应取 10 条,实际 %d", len(d.Latest))
+	}
+	if d.Latest[0].BugNo != "DASH-12" || d.Latest[9].BugNo != "DASH-3" {
+		t.Fatalf("最新 Bug 编号降序错误: 首=%s 尾=%s", d.Latest[0].BugNo, d.Latest[9].BugNo)
+	}
+
+	d2, err := bugSvc.Dashboard(op)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(d2.Mine) == 0 || d2.Mine[0].BugNo != "DASH-12" {
+		t.Fatalf("我的 Bug 应按编号降序且包含刚创建的 Bug,首=%s", d2.Mine[0].BugNo)
+	}
+}

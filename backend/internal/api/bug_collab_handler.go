@@ -18,16 +18,19 @@ type BugHandler struct {
 
 func (h *BugHandler) List(c *gin.Context) {
 	q := service.ListQuery{
-		ProjectID: queryInt64(c, "project_id"),
-		Status:    c.Query("status"),
-		Severity:  c.Query("severity"),
-		Priority:  c.Query("priority"),
-		BugType:   c.Query("bug_type"),
-		Assignee:  queryInt64(c, "assignee_id"),
-		Creator:   queryInt64(c, "creator_id"),
-		Keyword:   c.Query("keyword"),
-		Page:      queryInt(c, "page", 1),
-		PageSize:  queryInt(c, "page_size", 20),
+		ProjectID:  queryInt64(c, "project_id"),
+		Status:     c.Query("status"),
+		Severity:   c.Query("severity"),
+		Priority:   c.Query("priority"),
+		BugType:    c.Query("bug_type"),
+		Assignee:   queryInt64(c, "assignee_id"),
+		Creator:    queryInt64(c, "creator_id"),
+		Keyword:    c.Query("keyword"),
+		Unresolved: c.Query("unresolved") == "true",
+		Sort:       c.Query("sort"),
+		Order:      c.Query("order"),
+		Page:       queryInt(c, "page", 1),
+		PageSize:   queryInt(c, "page_size", 20),
 	}
 	bugs, total, pageSize, err := h.svc.List(operator(c), q)
 	if err != nil {

@@ -33,11 +33,11 @@
       </div>
 
       <div class="dash-cols">
-        <!-- 最近更新 -->
+        <!-- 最新 Bug -->
         <div class="dash-card">
-          <div class="card-title">最近更新</div>
-          <div v-if="data.recent.length === 0" class="empty">暂无数据</div>
-          <div v-for="b in data.recent" :key="b.id" class="bug-line" @click="router.push(`/bugs/${b.id}`)">
+          <div class="card-title">最新 Bug</div>
+          <div v-if="data.latest.length === 0" class="empty">暂无数据</div>
+          <div v-for="b in data.latest" :key="b.id" class="bug-line" @click="router.push(`/bugs/${b.id}`)">
             <span class="no">{{ b.bug_no }}</span>
             <span class="t">{{ b.title }}</span>
             <span class="st"><span :class="['status-dot', b.status as BugStatus]"></span>{{ BUG_STATUS[b.status as BugStatus] }}</span>
