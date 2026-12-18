@@ -8,7 +8,8 @@ COPY . .
 RUN npm run build
 
 # ---- 运行阶段:Nginx ----
-FROM nginx:1.27-alpine
+# docker.1ms.run 为国内镜像源;alpine 标签自动跟踪最新主线版本
+FROM docker.1ms.run/library/nginx:alpine
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=builder /app/dist /usr/share/nginx/html
 EXPOSE 80

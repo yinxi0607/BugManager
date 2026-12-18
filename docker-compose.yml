@@ -1,6 +1,6 @@
 services:
   postgres:
-    image: postgres:17
+    image: docker.1ms.run/library/postgres:17
     container_name: bugmanager-postgres
     restart: unless-stopped
     environment:
