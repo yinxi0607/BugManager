@@ -15,3 +15,4 @@ backend/server
 
 # 日志
 *.log
+*.tar
