@@ -1,6 +1,6 @@
 services:
   postgres:
-    image: docker.1ms.run/library/postgres:17
+    image: postgres:17 # 本地已有镜像,无需重新拉取
     container_name: bugmanager-postgres
     restart: unless-stopped
     environment:
